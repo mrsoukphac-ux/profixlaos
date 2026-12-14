@@ -1,0 +1,164 @@
+{
+  "info": {
+    "_postman_id": "profixlaos-thesis-api-2026",
+    "name": "ProfixLaos REST API (PHP 8+ & MySQL)",
+    "description": "Postman Collection ສຳລັບທົດສອບ RESTful API ຂອງແອັບພີເຄຊັ້ນ ProfixLaos (Database: papayashot_technic @ XAMPP localhost)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/profixlaos_api/api",
+      "type": "string"
+    },
+    {
+      "key": "firebase_url",
+      "value": "https://profixlaos-default-rtdb.asia-southeast1.firebasedatabase.app",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Categories (15 ໝວດໝູ່ບໍລິການ)",
+      "item": [
+        {
+          "name": "GET All Service Categories (15)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/categories/list.php",
+              "host": ["{{base_url}}"],
+              "path": ["categories", "list.php"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Technicians (15 ຊ່າງສ້ອມແປງ)",
+      "item": [
+        {
+          "name": "GET All Technicians (15)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/technicians/list.php",
+              "host": ["{{base_url}}"],
+              "path": ["technicians", "list.php"]
+            }
+          }
+        },
+        {
+          "name": "GET Technician Detail (tech_01)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/technicians/detail.php?id=tech_01",
+              "host": ["{{base_url}}"],
+              "path": ["technicians", "detail.php"],
+              "query": [{ "key": "id", "value": "tech_01" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Authentication (Login & Register)",
+      "item": [
+        {
+          "name": "POST Customer Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"somphone@profixlaos.la\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login.php",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login.php"]
+            }
+          }
+        },
+        {
+          "name": "POST Register New Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ທ້າວ ທົດສອບ ລະບົບ\",\n  \"email\": \"test_defense@profixlaos.la\",\n  \"phone\": \"020 5511 9988\",\n  \"password\": \"123456\",\n  \"role\": \"customer\",\n  \"address\": \"ເມືອງໄຊເສດຖາ, ນະຄອນຫຼວງວຽງຈັນ\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/register.php",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "register.php"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Bookings (ການຈອງຊ່າງ)",
+      "item": [
+        {
+          "name": "GET All Bookings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/list.php",
+              "host": ["{{base_url}}"],
+              "path": ["bookings", "list.php"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Firebase Cloud Real-time Sync (Live JSON)",
+      "item": [
+        {
+          "name": "GET Live Cloud Bookings (/bookings.json)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{firebase_url}}/bookings.json",
+              "host": ["{{firebase_url}}"],
+              "path": ["bookings.json"]
+            }
+          }
+        },
+        {
+          "name": "GET Live Cloud User Profiles (/user_profiles.json)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{firebase_url}}/user_profiles.json",
+              "host": ["{{firebase_url}}"],
+              "path": ["user_profiles.json"]
+            }
+          }
+        },
+        {
+          "name": "GET Live Cloud Audit Logs (/audit_logs.json)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{firebase_url}}/audit_logs.json",
+              "host": ["{{firebase_url}}"],
+              "path": ["audit_logs.json"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

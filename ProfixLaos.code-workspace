@@ -1,0 +1,16 @@
+{
+  "folders": [
+    {
+      "name": "📱 ProfixLaos Flutter App (Dart)",
+      "path": "flutter_application_1"
+    },
+    {
+      "name": "🐘 ProfixLaos Backend API (PHP 8+ & MySQL)",
+      "path": "profixlaos_api"
+    }
+  ],
+  "settings": {
+    "files.encoding": "utf8",
+    "editor.formatOnSave": true
+  }
+}

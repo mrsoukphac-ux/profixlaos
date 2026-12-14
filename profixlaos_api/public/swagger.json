@@ -1,0 +1,360 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ProfixLaos REST API (ແອັບຄົ້ນຫາຊ່າງ ແລະ ຈອງການບໍລິການຊ່າງສ້ອມແປງບ້ານ)",
+    "description": "RESTful API for ProfixLaos supporting Customer (`customer`) and Technician (`technician`) roles, repair categories, technician search/availability, and booking status workflows.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "../",
+      "description": "Current Server (Relative to /public/swagger.json)"
+    },
+    {
+      "url": "http://localhost/profixlaos_api",
+      "description": "Local XAMPP / WAMP / Laragon Server"
+    },
+    {
+      "url": "http://localhost:8000",
+      "description": "PHP Built-in Dev Server (php -S localhost:8000 index.php)"
+    }
+  ],
+  "tags": [
+    { "name": "Auth", "description": "Authentication & User Profile (`customer` & `technician`)" },
+    { "name": "Categories", "description": "Home repair service categories (ໝວດໝູ່ຊ່າງ)" },
+    { "name": "Technicians", "description": "Technician directory, detail, and availability toggle" },
+    { "name": "Bookings", "description": "Customer bookings & Technician job status management" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Token"
+      }
+    },
+    "schemas": {
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "1" },
+          "name": { "type": "string", "example": "ທ້າວ ສົມພອນ ວົງສາ" },
+          "email": { "type": "string", "example": "somphone@profixlaos.la" },
+          "phone": { "type": "string", "example": "020 5555 1234" },
+          "role": { "type": "string", "enum": ["customer", "technician"], "example": "customer" },
+          "address": { "type": "string", "example": "ບ້ານໂພນສະອາດ, ເມືອງໄຊເສດຖາ, ນະຄອນຫຼວງວຽງຈັນ" },
+          "avatar_url": { "type": "string", "nullable": true },
+          "technician_id": { "type": "string", "nullable": true, "example": "tech_01" }
+        }
+      },
+      "ServiceCategory": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "cat_elec" },
+          "name_lao": { "type": "string", "example": "ຊ່າງໄຟຟ້າ" },
+          "name_en": { "type": "string", "example": "Electrical" },
+          "description_lao": { "type": "string", "example": "ສ້ອມແປງໄຟຟ້າລັດວົງຈອນ, ຕິດຕັ້ງດອກໄຟ, ຕູ້ຄອນໂທຣນ" },
+          "icon_name": { "type": "string", "example": "electrical" },
+          "color_hex": { "type": "integer", "example": 4293284096 }
+        }
+      },
+      "Technician": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "tech_01" },
+          "user_id": { "type": "string", "example": "3" },
+          "name": { "type": "string", "example": "ຊ່າງ ຄຳແພງ ໄຊຍະວົງ" },
+          "phone": { "type": "string", "example": "020 9988 7766" },
+          "category_id": { "type": "string", "example": "cat_elec" },
+          "category_name_lao": { "type": "string", "example": "ຊ່າງໄຟຟ້າ" },
+          "skills": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["ເດີນສາຍໄຟພາຍໃນບ້ານ", "ແກ້ໄຟຊ໊ອດ/ໄຟດັບ"]
+          },
+          "rating": { "type": "number", "example": 4.9 },
+          "review_count": { "type": "integer", "example": 48 },
+          "completed_jobs": { "type": "integer", "example": 142 },
+          "starting_price_kip": { "type": "integer", "example": 120000 },
+          "district": { "type": "string", "example": "ເມືອງໄຊທານີ" },
+          "province": { "type": "string", "example": "ນະຄອນຫຼວງວຽງຈັນ" },
+          "distance_km": { "type": "number", "example": 1.8 },
+          "is_available": { "type": "boolean", "example": true },
+          "is_verified": { "type": "boolean", "example": true },
+          "bio_lao": { "type": "string", "example": "ຊ່າງໄຟຟ້າມືອາຊີບ ມີປະສົບການ 8 ປີ" },
+          "experience_years": { "type": "integer", "example": 8 }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "BK-2026-001" },
+          "customer_id": { "type": "string", "example": "1" },
+          "customer_name": { "type": "string", "example": "ທ້າວ ສົມພອນ ວົງສາ" },
+          "customer_phone": { "type": "string", "example": "020 5555 1234" },
+          "technician_id": { "type": "string", "example": "tech_01" },
+          "technician_name": { "type": "string", "example": "ຊ່າງ ຄຳແພງ ໄຊຍະວົງ" },
+          "technician_phone": { "type": "string", "example": "020 9988 7766" },
+          "category_name_lao": { "type": "string", "example": "ຊ່າງໄຟຟ້າ" },
+          "problem_description": { "type": "string", "example": "ເບຣກເກີໄຟຊັ້ນ 2 ຕົກເລື້ອຍໆ" },
+          "service_address": { "type": "string", "example": "ບ້ານໂພນສະອາດ, ເມືອງໄຊເສດຖາ" },
+          "scheduled_date": { "type": "string", "example": "2026-11-28" },
+          "scheduled_time_slot": { "type": "string", "example": "09:00 - 11:00" },
+          "estimated_price_kip": { "type": "integer", "example": 150000 },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "accepted", "in_progress", "completed", "rejected", "cancelled"],
+            "example": "pending"
+          },
+          "technician_note": { "type": "string", "nullable": true },
+          "created_at": { "type": "string", "example": "2026-11-27 11:00:00" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a new Customer or Technician account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "phone", "password", "role"],
+                "properties": {
+                  "name": { "type": "string", "example": "ທ້າວ ສົມຊາຍ ພົມມະວົງ" },
+                  "email": { "type": "string", "example": "somchai@profixlaos.la" },
+                  "phone": { "type": "string", "example": "020 5999 8877" },
+                  "password": { "type": "string", "example": "123456" },
+                  "role": { "type": "string", "enum": ["customer", "technician"], "example": "customer" },
+                  "address": { "type": "string", "example": "ບ້ານໂພນທັນ, ເມືອງໄຊເສດຖາ, ນະຄອນຫຼວງວຽງຈັນ" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Registered successfully" },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Email already registered" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login with email or phone number",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["identifier", "password"],
+                "properties": {
+                  "identifier": { "type": "string", "example": "somphone@profixlaos.la" },
+                  "password": { "type": "string", "example": "123456" },
+                  "role": { "type": "string", "enum": ["customer", "technician"], "example": "customer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Authenticated successfully" },
+          "401": { "description": "Invalid credentials" }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "List all home repair service categories",
+        "responses": {
+          "200": { "description": "List of service categories" }
+        }
+      }
+    },
+    "/api/technicians": {
+      "get": {
+        "tags": ["Technicians"],
+        "summary": "List and filter technicians by category, search query, or availability",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "cat_elec" }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search by technician name, skill, or district",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "available",
+            "in": "query",
+            "required": false,
+            "description": "Set to 1 to return only available technicians",
+            "schema": { "type": "string", "enum": ["0", "1"] }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Filtered list of technicians" }
+        }
+      }
+    },
+    "/api/technicians/{id}": {
+      "get": {
+        "tags": ["Technicians"],
+        "summary": "Get technician details and customer reviews by ID",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "tech_01" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Technician profile details" },
+          "404": { "description": "Technician not found" }
+        }
+      }
+    },
+    "/api/technicians/availability": {
+      "put": {
+        "tags": ["Technicians"],
+        "summary": "Toggle technician availability (ເປີດ-ປິດຮັບງານ)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["technician_id", "is_available"],
+                "properties": {
+                  "technician_id": { "type": "string", "example": "tech_01" },
+                  "is_available": { "type": "integer", "enum": [0, 1], "example": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated technician availability" }
+        }
+      }
+    },
+    "/api/bookings": {
+      "get": {
+        "tags": ["Bookings"],
+        "summary": "List bookings filtered by customer_id, technician_id, or status",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "1" }
+          },
+          {
+            "name": "technician_id",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "tech_01" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["pending", "accepted", "in_progress", "completed", "rejected", "cancelled"]
+            }
+          }
+        ],
+        "responses": {
+          "200": { "description": "List of bookings" }
+        }
+      },
+      "post": {
+        "tags": ["Bookings"],
+        "summary": "Create a new technician booking request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["customer_id", "technician_id", "problem_description", "service_address", "scheduled_date"],
+                "properties": {
+                  "customer_id": { "type": "string", "example": "1" },
+                  "customer_name": { "type": "string", "example": "ທ້າວ ສົມພອນ ວົງສາ" },
+                  "customer_phone": { "type": "string", "example": "020 5555 1234" },
+                  "technician_id": { "type": "string", "example": "tech_01" },
+                  "technician_name": { "type": "string", "example": "ຊ່າງ ຄຳແພງ ໄຊຍະວົງ" },
+                  "technician_phone": { "type": "string", "example": "020 9988 7766" },
+                  "category_name_lao": { "type": "string", "example": "ຊ່າງໄຟຟ້າ" },
+                  "problem_description": { "type": "string", "example": "ໄຟຫ້ອງນອນດັບ ກວດເຊັກເບຣກເກີ" },
+                  "service_address": { "type": "string", "example": "ບ້ານໂພນສະອາດ, ເມືອງໄຊເສດຖາ" },
+                  "scheduled_date": { "type": "string", "example": "2026-11-29" },
+                  "scheduled_time_slot": { "type": "string", "example": "09:00 - 11:00" },
+                  "estimated_price_kip": { "type": "integer", "example": 150000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Booking created" },
+          "400": { "description": "Missing required fields" }
+        }
+      }
+    },
+    "/api/bookings/{id}/status": {
+      "patch": {
+        "tags": ["Bookings"],
+        "summary": "Update booking status (accept, reject, in_progress, complete, cancel)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "BK-2026-001" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["accept", "accepted", "reject", "rejected", "in_progress", "complete", "completed", "cancel", "cancelled"],
+                    "example": "accepted"
+                  },
+                  "technician_note": {
+                    "type": "string",
+                    "example": "ຊ່າງຮັບງານແລ້ວ ຈະເຂົ້າໄປຕາມນັດໝາຍ"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Booking status updated" },
+          "404": { "description": "Booking not found" }
+        }
+      }
+    }
+  }
+}

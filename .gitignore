@@ -1,0 +1,15 @@
+# Large build artifacts & temporary files (keep GitHub repo clean & fast)
+*.apk
+*.zip
+*.docx
+flutter_application_1/build/
+flutter_application_1/.dart_tool/
+flutter_application_1/.flutter-plugins*
+flutter_application_1/.packages
+flutter_application_1/android/.gradle/
+flutter_application_1/android/app/debug/
+flutter_application_1/android/app/profile/
+flutter_application_1/android/app/release/
+profixlaos_api/.env
+.DS_Store
+Thumbs.db
