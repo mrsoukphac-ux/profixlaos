@@ -65,11 +65,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ລົງທະບຽນ ແລະ ບັນທຶກຂໍ້ມູນສຳເລັດແລ້ວ!'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
       Navigator.of(context).pop();
-    } else if (mounted && auth.errorMessage != null) {
+    } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(auth.errorMessage!),
+          content: Text(
+            auth.errorMessage ?? 'ບໍ່ສາມາດລົງທະບຽນໄດ້ ກະລຸນາລອງໃໝ່',
+          ),
           backgroundColor: AppTheme.dangerColor,
         ),
       );

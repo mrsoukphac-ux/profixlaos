@@ -7,6 +7,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_user_guide_dialog.dart';
 import 'register_screen.dart';
+import 'technician_approval_code_screen.dart';
 
 /// Login Screen:
 /// - Customer role uses Phone Number ONLY (`ເບີໂທລະສັບ`, no email) + Password,
@@ -603,6 +604,41 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             ),
+                            if (_selectedRole == UserRole.technician)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            TechnicianApprovalCodeScreen(
+                                          initialIdentifier:
+                                              _identifierController.text.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppTheme.primaryColor,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 4,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.key_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'ສະໝັກຊ່າງແລ້ວ? ປ້ອນລະຫັດອະນຸມັດຊ່າງ',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             const SizedBox(height: 8),
 
                             ElevatedButton(
@@ -636,34 +672,42 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        AppStrings.tr(
-                          auth.language,
-                          lo: 'ຍັງບໍ່ມີບັນຊີຜູ້ໃຊ້ບໍ?',
-                          th: 'ยังไม่มีบัญชีผู้ใช้หรือยัง?',
-                          en: "Don't have an account?",
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => RegisterScreen(
-                                initialRole: _selectedRole == UserRole.admin
-                                    ? UserRole.customer
-                                    : _selectedRole,
-                              ),
-                            ),
-                          );
-                        },
+                      Flexible(
                         child: Text(
                           AppStrings.tr(
                             auth.language,
-                            lo: 'ລົງທະບຽນໃໝ່',
-                            th: 'ลงทะเบียนใหม่',
-                            en: 'Register Now',
+                            lo: 'ຍັງບໍ່ມີບັນຊີຜູ້ໃຊ້ບໍ?',
+                            th: 'ยังไม่มีบัญชีผู้ใช้หรือยัง?',
+                            en: "Don't have an account?",
                           ),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Flexible(
+                        child: TextButton(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => RegisterScreen(
+                                  initialRole: _selectedRole == UserRole.admin
+                                      ? UserRole.customer
+                                      : _selectedRole,
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(
+                            AppStrings.tr(
+                              auth.language,
+                              lo: 'ລົງທະບຽນໃໝ່',
+                              th: 'ลงทะเบียนใหม่',
+                              en: 'Register Now',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ),
                     ],

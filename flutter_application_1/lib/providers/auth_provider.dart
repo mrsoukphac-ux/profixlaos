@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/config/api_config.dart';
@@ -15,6 +17,7 @@ class AuthProvider extends ChangeNotifier {
   static const String _userCoversPrefsKey = 'profix_saved_user_covers';
   static const String _userProfilesPrefsKey = 'profix_saved_user_profiles';
   static const String _registeredUsersPrefsKey = 'profix_registered_users_v1';
+  static const String _techApplicationsPrefsKey = 'profix_tech_applications_v1';
   static const String _lastLoginIdPrefsKey = 'profix_last_login_identifier_v1';
   static const String _deletedUsersPrefsKey = 'profix_deleted_user_ids_v1';
 
@@ -29,7 +32,12 @@ class AuthProvider extends ChangeNotifier {
   Map<String, String> _savedUserCovers = {};
   Map<String, Map<String, String>> _savedUserProfiles = {};
   Map<String, Map<String, dynamic>> _registeredUsers = {};
+  Map<String, Map<String, dynamic>> _technicianApplications = {};
+  final Set<String> _pendingCloudUserIds = {};
+  final Set<String> _pendingCloudAppIds = {};
   Set<String> _deletedUserIds = {};
+  Timer? _cloudSyncTimer;
+  bool _isCloudSyncRunning = false;
   bool _isDarkMode = false;
   AppLanguage _language = AppLanguage.lo;
   bool _isLoading = false;
@@ -37,6 +45,16 @@ class AuthProvider extends ChangeNotifier {
 
   AuthProvider(this._authService) {
     _loadSavedSession();
+    _cloudSyncTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => syncAllWithCloud(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _cloudSyncTimer?.cancel();
+    super.dispose();
   }
 
   UserModel? get currentUser => _currentUser;
@@ -200,6 +218,18 @@ class AuthProvider extends ChangeNotifier {
         });
       }
 
+      // Load technician partner applications
+      final rawApps = prefs.getString(_techApplicationsPrefsKey);
+      if (rawApps != null && rawApps.isNotEmpty) {
+        final decodedApps = jsonDecode(rawApps) as Map<String, dynamic>;
+        _technicianApplications = decodedApps.map((key, value) {
+          final inner = (value is Map)
+              ? value.map((k, v) => MapEntry(k.toString(), v))
+              : <String, dynamic>{};
+          return MapEntry(key, inner);
+        });
+      }
+
       // Load saved theme mode, language, last login identifier & deleted user IDs
       _isDarkMode = prefs.getBool('profix_dark_mode') ?? false;
       _language = AppLanguage.fromCode(prefs.getString('profix_language'));
@@ -220,9 +250,52 @@ class AuthProvider extends ChangeNotifier {
       // Ignore corrupt session cache
     }
 
-    // Immediately pull permanently saved Cloud Profiles from Firebase so edits
-    // survive new Chrome ports, new APK builds, and cross-device logins!
-    await syncProfilesFromFirebase();
+    // Immediately pull permanently saved Cloud Profiles & Technician Applications
+    // from Firebase so edits survive new Chrome ports, new APK builds, and cross-device logins!
+    await syncAllWithCloud();
+  }
+
+  /// Auto-syncs pending local writes + fetches latest Profiles & Technician Applications from Firebase
+  Future<void> syncAllWithCloud() async {
+    if (_isCloudSyncRunning) return;
+    _isCloudSyncRunning = true;
+    try {
+      // Retry any user profiles that failed to push earlier
+      if (_pendingCloudUserIds.isNotEmpty) {
+        for (final uid in _pendingCloudUserIds.toList()) {
+          final raw = _registeredUsers[uid];
+          if (raw == null) {
+            _pendingCloudUserIds.remove(uid);
+            continue;
+          }
+          final user = UserModel.fromJson(raw);
+          final ok = await _pushUserProfileToCloud(
+            user,
+            password: raw['password']?.toString(),
+          );
+          if (ok) _pendingCloudUserIds.remove(uid);
+        }
+      }
+
+      // Retry any technician applications that failed to push earlier
+      if (_pendingCloudAppIds.isNotEmpty) {
+        for (final appId in _pendingCloudAppIds.toList()) {
+          final raw = _technicianApplications[appId];
+          if (raw == null) {
+            _pendingCloudAppIds.remove(appId);
+            continue;
+          }
+          final ok =
+              await FirebaseSyncService.pushTechnicianApplication(appId, raw);
+          if (ok) _pendingCloudAppIds.remove(appId);
+        }
+      }
+
+      await syncProfilesFromFirebase();
+      await syncTechnicianApplicationsFromFirebase();
+    } finally {
+      _isCloudSyncRunning = false;
+    }
   }
 
   /// Fetch all permanently saved user profiles (name, phone, address, avatar, cover)
@@ -323,7 +396,7 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _pushUserProfileToCloud(
+  Future<bool> _pushUserProfileToCloud(
     UserModel user, {
     String? password,
   }) async {
@@ -333,7 +406,7 @@ class AuthProvider extends ChangeNotifier {
           password ?? _registeredUsers[user.id]?['password']?.toString();
       final createdAt =
           _registeredUsers[user.id]?['created_at']?.toString() ?? nowIso;
-      await FirebaseSyncService.pushUserProfile(user.id, {
+      return await FirebaseSyncService.pushUserProfile(user.id, {
         'id': user.id,
         'name': user.name,
         'email': user.email,
@@ -349,7 +422,9 @@ class AuthProvider extends ChangeNotifier {
         'last_active_at': nowIso,
         'updated_at': nowIso,
       });
-    } catch (_) {}
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _saveLastLoginIdentifier(String identifier) async {
@@ -471,6 +546,13 @@ class AuthProvider extends ChangeNotifier {
 
       if (matches.isNotEmpty) {
         matches.sort((a, b) {
+          if (preferredRole != null) {
+            final aRoleMatch =
+                (a['role'] ?? '').toString() == preferredRole.value ? 1 : 0;
+            final bRoleMatch =
+                (b['role'] ?? '').toString() == preferredRole.value ? 1 : 0;
+            if (aRoleMatch != bRoleMatch) return bRoleMatch.compareTo(aRoleMatch);
+          }
           final aIsNew = (a['id'] ?? '').toString().startsWith('user_') ? 1 : 0;
           final bIsNew = (b['id'] ?? '').toString().startsWith('user_') ? 1 : 0;
           if (aIsNew != bIsNew) return bIsNew.compareTo(aIsNew);
@@ -584,11 +666,18 @@ class AuthProvider extends ChangeNotifier {
         address: newUser.address,
       );
       // Save newly registered customer/technician permanently to Firebase Cloud (`/user_profiles`)
-      await _pushUserProfileToCloud(newUser, password: password.trim());
+      final pushed =
+          await _pushUserProfileToCloud(newUser, password: password.trim());
+      if (!pushed) {
+        _pendingCloudUserIds.add(newUser.id);
+        throw Exception(
+          'ບໍ່ສາມາດບັນທຶກຂໍ້ມູນລົງລະບົບໄດ້ ກະລຸນາກວດສອບອິນເຕີເນັດ ແລ້ວລອງໃໝ່',
+        );
+      }
 
       // Also push a permanent registration Audit Log to Firebase (`/audit_logs`) for Admin tracking
       final regLogId = 'LOG-REG-${DateTime.now().millisecondsSinceEpoch}';
-      await FirebaseSyncService.pushAuditLog(regLogId, {
+      unawaited(FirebaseSyncService.pushAuditLog(regLogId, {
         'id': regLogId,
         'event_type': 'register',
         'title':
@@ -599,7 +688,7 @@ class AuthProvider extends ChangeNotifier {
         'booking_id': '',
         'amount_kip': 0,
         'timestamp': nowIso,
-      });
+      }));
 
       _currentUser = _applyPersistedAvatar(newUser);
       await _saveSession(_currentUser);
@@ -607,7 +696,7 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -776,6 +865,321 @@ class AuthProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('profix_language', newLang.code);
     } catch (_) {}
+  }
+
+  // ===========================================================================
+  // TECHNICIAN PARTNER APPLICATIONS & ADMIN APPROVAL CODE FLOW
+  // ===========================================================================
+
+  List<Map<String, dynamic>> get technicianApplications {
+    final list = _technicianApplications.values
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    list.sort((a, b) {
+      final aTime = (a['created_at'] ?? '').toString();
+      final bTime = (b['created_at'] ?? '').toString();
+      return bTime.compareTo(aTime);
+    });
+    return list;
+  }
+
+  List<Map<String, dynamic>> get pendingTechnicianApplications =>
+      technicianApplications
+          .where((a) => (a['status'] ?? 'pending').toString() == 'pending')
+          .toList();
+
+  Map<String, dynamic>? applicationById(String appId) {
+    final raw = _technicianApplications[appId];
+    return raw == null ? null : Map<String, dynamic>.from(raw);
+  }
+
+  Map<String, dynamic>? latestApplicationForIdentifier(String identifier) {
+    final clean =
+        identifier.trim().toLowerCase().replaceAll(RegExp(r'[\s\-\(\)]'), '');
+    if (clean.isEmpty) return null;
+    for (final app in technicianApplications) {
+      final p = (app['phone'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      final e = (app['email'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      if ((p.isNotEmpty && p == clean) || (e.isNotEmpty && e == clean)) {
+        return app;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _saveTechApplicationsToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _techApplicationsPrefsKey,
+        jsonEncode(_technicianApplications),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> syncTechnicianApplicationsFromFirebase() async {
+    try {
+      final remote = await FirebaseSyncService.fetchTechnicianApplications();
+      if (remote == null || remote.isEmpty) return;
+
+      bool changed = false;
+      remote.forEach((appId, data) {
+        final local = _technicianApplications[appId];
+        final remoteUpdated = (data['updated_at'] ?? data['created_at'] ?? '')
+            .toString();
+        final localUpdated = (local?['updated_at'] ?? local?['created_at'] ?? '')
+            .toString();
+        if (local == null || remoteUpdated.compareTo(localUpdated) > 0) {
+          _technicianApplications[appId] = Map<String, dynamic>.from(data);
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        await _saveTechApplicationsToPrefs();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// Submits a Technician Partner application in `pending` state.
+  /// Admin must approve it first before a 6-digit Technician Code is issued.
+  Future<Map<String, dynamic>> submitTechnicianApplication({
+    required String name,
+    required String phone,
+    required String email,
+    required String password,
+    required String categoryId,
+    required String categoryNameLao,
+    required List<String> skills,
+    required int startingPriceKip,
+    required String district,
+    required String province,
+    required String bioLao,
+    required int experienceYears,
+    String? avatarUrl,
+  }) async {
+    final nowIso = DateTime.now().toIso8601String();
+    final appId = 'TECHAPP-${DateTime.now().millisecondsSinceEpoch}';
+    final payload = <String, dynamic>{
+      'id': appId,
+      'name': name.trim(),
+      'phone': phone.trim(),
+      'email': email.trim(),
+      'password': password.trim().isEmpty ? '123456' : password.trim(),
+      'category_id': categoryId,
+      'category_name_lao': categoryNameLao,
+      'skills': skills,
+      'starting_price_kip': startingPriceKip,
+      'district': district,
+      'province': province,
+      'bio_lao': bioLao,
+      'experience_years': experienceYears,
+      'avatar_url': avatarUrl ?? '',
+      'status': 'pending', // 'pending' | 'approved' | 'rejected'
+      'approval_code': '',
+      'technician_id': '',
+      'approved_by': '',
+      'approved_at': '',
+      'created_at': nowIso,
+      'updated_at': nowIso,
+    };
+
+    _technicianApplications[appId] = payload;
+    await _saveTechApplicationsToPrefs();
+    await _saveLastLoginIdentifier(
+      phone.trim().isNotEmpty ? phone.trim() : email.trim(),
+    );
+
+    final pushed =
+        await FirebaseSyncService.pushTechnicianApplication(appId, payload);
+    if (!pushed) {
+      _pendingCloudAppIds.add(appId);
+    }
+
+    final logId = 'LOG-TECHAPP-${DateTime.now().millisecondsSinceEpoch}';
+    unawaited(FirebaseSyncService.pushAuditLog(logId, {
+      'id': logId,
+      'event_type': 'register',
+      'title': 'ຄຳຂໍສະໝັກເປັນຊ່າງໃໝ່ (ລໍຖ້າອະນຸມັດ): ${name.trim()}',
+      'details':
+          'ໝວດໝູ່: $categoryNameLao • ເບີໂທ: ${phone.trim()} • ເຂດ: $district, $province',
+      'actor_name': name.trim(),
+      'booking_id': appId,
+      'amount_kip': startingPriceKip,
+      'timestamp': nowIso,
+    }));
+
+    notifyListeners();
+    return Map<String, dynamic>.from(payload);
+  }
+
+  /// Admin approves a pending Technician application and issues a 6-digit Technician Code
+  Future<String?> approveTechnicianApplication(
+    String appId, {
+    required String adminName,
+    String? assignedTechnicianId,
+  }) async {
+    final existing = _technicianApplications[appId];
+    if (existing == null) return null;
+
+    final nowIso = DateTime.now().toIso8601String();
+    final rnd = Random();
+    final code = (100000 + rnd.nextInt(900000)).toString();
+    final techId = (assignedTechnicianId != null &&
+            assignedTechnicianId.isNotEmpty)
+        ? assignedTechnicianId
+        : ((existing['technician_id'] ?? '').toString().isNotEmpty
+            ? existing['technician_id'].toString()
+            : 'tech_${DateTime.now().millisecondsSinceEpoch}');
+
+    final updated = Map<String, dynamic>.from(existing)
+      ..['status'] = 'approved'
+      ..['approval_code'] = code
+      ..['technician_id'] = techId
+      ..['approved_by'] = adminName
+      ..['approved_at'] = nowIso
+      ..['updated_at'] = nowIso;
+
+    _technicianApplications[appId] = updated;
+    await _saveTechApplicationsToPrefs();
+
+    final pushed =
+        await FirebaseSyncService.pushTechnicianApplication(appId, updated);
+    if (!pushed) {
+      _pendingCloudAppIds.add(appId);
+    }
+
+    final logId = 'LOG-TECHAPP-OK-${DateTime.now().millisecondsSinceEpoch}';
+    unawaited(FirebaseSyncService.pushAuditLog(logId, {
+      'id': logId,
+      'event_type': 'snapshot',
+      'title':
+          'Admin ອະນຸມັດຮັບຊ່າງ: ${updated['name']} (ລະຫັດຊ່າງ: $code)',
+      'details':
+          'ອະນຸມັດໂດຍ: $adminName • ເບີໂທ: ${updated['phone']} • ລະຫັດຊ່າງ: $techId',
+      'actor_name': adminName,
+      'booking_id': appId,
+      'amount_kip': 0,
+      'timestamp': nowIso,
+    }));
+
+    notifyListeners();
+    return code;
+  }
+
+  /// Admin rejects a pending Technician application
+  Future<void> rejectTechnicianApplication(
+    String appId, {
+    required String adminName,
+  }) async {
+    final existing = _technicianApplications[appId];
+    if (existing == null) return;
+    final nowIso = DateTime.now().toIso8601String();
+    final updated = Map<String, dynamic>.from(existing)
+      ..['status'] = 'rejected'
+      ..['approved_by'] = adminName
+      ..['updated_at'] = nowIso;
+
+    _technicianApplications[appId] = updated;
+    await _saveTechApplicationsToPrefs();
+
+    final pushed =
+        await FirebaseSyncService.pushTechnicianApplication(appId, updated);
+    if (!pushed) {
+      _pendingCloudAppIds.add(appId);
+    }
+    notifyListeners();
+  }
+
+  /// Verifies the 6-digit Technician Approval Code and logs the user into the Technician Dashboard
+  Future<bool> verifyTechnicianCodeAndEnter({
+    required String appId,
+    required String enteredCode,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await syncTechnicianApplicationsFromFirebase();
+      final app = _technicianApplications[appId];
+      if (app == null) {
+        throw Exception('ບໍ່ພົບຂໍ້ມູນການສະໝັກເປັນຊ່າງ');
+      }
+      final status = (app['status'] ?? 'pending').toString();
+      if (status == 'rejected') {
+        throw Exception('ຄຳຂໍສະໝັກເປັນຊ່າງຖືກປະຕິເສດໂດຍຜູ້ດູແລລະບົບ');
+      }
+      if (status != 'approved') {
+        throw Exception('ກະລຸນາລໍຖ້າຜູ້ດູແລລະບົບ (Admin) ກົດຮັບການສະໝັກກ່ອນ');
+      }
+      final expectedCode = (app['approval_code'] ?? '').toString().trim();
+      if (enteredCode.trim() != expectedCode || expectedCode.isEmpty) {
+        throw Exception('ລະຫັດສຳລັບຊ່າງບໍ່ຖືກຕ້ອງ ກະລຸນາກວດສອບຄືນ');
+      }
+
+      final nowIso = DateTime.now().toIso8601String();
+      final techId = (app['technician_id'] ?? '').toString().isNotEmpty
+          ? app['technician_id'].toString()
+          : 'tech_01';
+      final userId = 'user_tech_${app['id']}';
+      final techUser = UserModel(
+        id: userId,
+        name: (app['name'] ?? '').toString(),
+        email: (app['email'] ?? '').toString(),
+        phone: (app['phone'] ?? '').toString(),
+        role: UserRole.technician,
+        address: '${app['district'] ?? ''}, ${app['province'] ?? ''}',
+        avatarUrl: (app['avatar_url'] ?? '').toString().isEmpty
+            ? null
+            : app['avatar_url'].toString(),
+        technicianId: techId,
+      );
+
+      final pass = (app['password'] ?? '123456').toString();
+      _registeredUsers[userId] = {
+        ...techUser.toJson(),
+        'password': pass,
+        'created_at': (app['created_at'] ?? nowIso).toString(),
+        'last_active_at': nowIso,
+        'updated_at': nowIso,
+      };
+      await _saveRegisteredUsersToPrefs();
+      await _persistUserProfileFields(
+        userId: userId,
+        name: techUser.name,
+        phone: techUser.phone,
+        address: techUser.address,
+      );
+      if (techUser.avatarUrl != null) {
+        await _persistUserAvatar(userId, techUser.avatarUrl);
+      }
+
+      final pushed = await _pushUserProfileToCloud(techUser, password: pass);
+      if (!pushed) {
+        _pendingCloudUserIds.add(userId);
+      }
+
+      _currentUser = _applyPersistedAvatar(techUser);
+      await _saveSession(_currentUser);
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<void> logout() async {

@@ -56,7 +56,7 @@ class _AdminUsersDirectoryTabState extends State<AdminUsersDirectoryTab> {
     final bookingProvider = context.read<BookingProvider>();
     if (!silent) setState(() => _isSyncing = true);
     try {
-      await auth.syncProfilesFromFirebase();
+      await auth.syncAllWithCloud();
       await bookingProvider.syncFromFirebase();
     } finally {
       if (mounted && !silent) setState(() => _isSyncing = false);
@@ -743,6 +743,12 @@ class _AdminUsersDirectoryTabState extends State<AdminUsersDirectoryTab> {
         ),
         const SizedBox(height: 12),
 
+        // 2.5 Pending & Recent Technician Partner Applications (Admin Approval + 6-digit Code)
+        if (auth.technicianApplications.isNotEmpty) ...[
+          _buildTechnicianApplicationsSection(context, auth, techProvider),
+          const SizedBox(height: 12),
+        ],
+
         // 3. Search Bar & Role Separation Filter Chips
         Card(
           margin: EdgeInsets.zero,
@@ -1389,6 +1395,299 @@ class _AdminUsersDirectoryTabState extends State<AdminUsersDirectoryTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildTechnicianApplicationsSection(
+    BuildContext context,
+    AuthProvider auth,
+    TechnicianProvider techProvider,
+  ) {
+    final apps = auth.technicianApplications;
+    final pendingCount = auth.pendingTechnicianApplications.length;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pendingCount > 0
+            ? const Color(0xFFFFFBEB)
+            : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: pendingCount > 0
+              ? const Color(0xFFFCD34D)
+              : const Color(0xFFE2E8F0),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.engineering_rounded,
+                color: pendingCount > 0
+                    ? const Color(0xFFD97706)
+                    : AppTheme.primaryColor,
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'ຄຳຂໍສະໝັກເປັນຊ່າງ (${apps.length})',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (pendingCount > 0)
+                _statusPill('ລໍຖ້າອະນຸມັດ $pendingCount', AppTheme.warningColor),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...apps.map((app) {
+            final appId = (app['id'] ?? '').toString();
+            final status = (app['status'] ?? 'pending').toString();
+            final code = (app['approval_code'] ?? '').toString();
+            final isPending = status == 'pending';
+            final isApproved = status == 'approved';
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        UserAvatar(
+                          avatarUrl: (app['avatar_url'] ?? '').toString(),
+                          fallbackText: (app['name'] ?? 'ຊ').toString(),
+                          radius: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (app['name'] ?? '').toString(),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                '${app['category_name_lao'] ?? ''} • ${app['phone'] ?? ''}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                '${app['district'] ?? ''}, ${app['province'] ?? ''} • ເລີ່ມຕົ້ນ ${AppTheme.formatKip(int.tryParse(app['starting_price_kip']?.toString() ?? '150000') ?? 150000)}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _statusPill(
+                          isApproved
+                              ? 'ອະນຸມັດແລ້ວ'
+                              : isPending
+                                  ? 'ລໍຖ້າອະນຸມັດ'
+                                  : 'ປະຕິເສດ',
+                          isApproved
+                              ? AppTheme.successColor
+                              : isPending
+                                  ? AppTheme.warningColor
+                                  : AppTheme.dangerColor,
+                        ),
+                      ],
+                    ),
+                    if (isApproved && code.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.successColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.key_rounded,
+                              size: 16,
+                              color: AppTheme.successColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'ລະຫັດສຳລັບຊ່າງ: $code',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.successColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (isPending) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await auth.rejectTechnicianApplication(
+                                appId,
+                                adminName: auth.currentUser?.name ?? 'Admin',
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.dangerColor,
+                              side: const BorderSide(
+                                color: AppTheme.dangerColor,
+                              ),
+                            ),
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            label: const Text('ປະຕິເສດ'),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final rawSkills = app['skills'];
+                              final skillsList = rawSkills is List
+                                  ? rawSkills.map((e) => e.toString()).toList()
+                                  : <String>[
+                                      (app['category_name_lao'] ?? '').toString(),
+                                    ];
+                              final createdTech =
+                                  await techProvider.registerTechnician(
+                                name: (app['name'] ?? '').toString(),
+                                phone: (app['phone'] ?? '').toString(),
+                                categoryId:
+                                    (app['category_id'] ?? 'cat_weld')
+                                        .toString(),
+                                categoryNameLao:
+                                    (app['category_name_lao'] ?? '').toString(),
+                                skills: skillsList,
+                                startingPriceKip: int.tryParse(
+                                        app['starting_price_kip']?.toString() ??
+                                            '150000') ??
+                                    150000,
+                                district: (app['district'] ?? '').toString(),
+                                province: (app['province'] ?? '').toString(),
+                                bioLao: (app['bio_lao'] ?? '').toString(),
+                                experienceYears: int.tryParse(
+                                        app['experience_years']?.toString() ??
+                                            '3') ??
+                                    3,
+                                avatarUrl:
+                                    (app['avatar_url'] ?? '').toString(),
+                              );
+
+                              final issuedCode =
+                                  await auth.approveTechnicianApplication(
+                                appId,
+                                adminName: auth.currentUser?.name ?? 'Admin',
+                                assignedTechnicianId: createdTech.id,
+                              );
+
+                              if (!context.mounted || issuedCode == null) {
+                                return;
+                              }
+                              showDialog(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.verified_rounded,
+                                        color: AppTheme.successColor,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text('ອະນຸມັດຮັບຊ່າງສຳເລັດ!'),
+                                    ],
+                                  ),
+                                  content: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'ລະຫັດສຳລັບຊ່າງ "${app['name']}" ແມ່ນ:',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 20,
+                                          vertical: 12,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryColor
+                                              .withValues(alpha: 0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                        child: Text(
+                                          issuedCode,
+                                          style: const TextStyle(
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 6,
+                                            color: AppTheme.primaryColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      const Text(
+                                        'ຊ່າງສາມາດນຳລະຫັດ 6 ຕົວເລກນີ້ໄປປ້ອນເພື່ອເຂົ້າສູ່ໜ້າຊ່າງໄດ້ທັນທີ.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  actions: [
+                                    ElevatedButton(
+                                      onPressed: () => Navigator.of(ctx).pop(),
+                                      child: const Text('ຕົກລົງ'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.successColor,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.check_circle_rounded,
+                                size: 16),
+                            label: const Text('ກົດຮັບເປັນຊ່າງ (ອອກລະຫັດ)'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
     );
   }
 

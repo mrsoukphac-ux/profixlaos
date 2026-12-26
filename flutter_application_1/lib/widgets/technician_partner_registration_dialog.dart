@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../models/service_category_model.dart';
-import '../models/user_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/technician_provider.dart';
+import '../screens/auth/technician_approval_code_screen.dart';
 import 'lao_address_picker.dart';
 import 'user_avatar.dart';
 
@@ -46,6 +46,7 @@ class _TechnicianPartnerRegistrationDialogState
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   bool _isSubmittedSuccess = false;
+  String? _submittedAppId;
   String? _validationError;
 
   // Step 1: ຂໍ້ມູນສ່ວນຕົວ ແລະ ບັນຊີເຂົ້າສູ່ລະບົບ
@@ -83,10 +84,6 @@ class _TechnicianPartnerRegistrationDialogState
   String _selectedSchedule = 'ທຸກມື້ (ຈັນ - ອາທິດ | 08:00 - 18:00)';
   bool _acceptEmergencyJobs = true;
   final _startingPriceCtrl = TextEditingController(text: '150000');
-  final List<String> _acceptedPayments = [
-    'ເງິນສົດ (ຈ່າຍໜ້າງານ)',
-    'ໂອນທະນາຄານ / LAO QR (BCEL One)',
-  ];
   final _sparePartsPolicyCtrl = TextEditingController(
     text:
         'ຄ່າອາໄຫຼ່ຄິດໄລ່ຕາມບິນຈິງ ແຈ້ງລາຄາລູກຄ້າກ່ອນລົງມືສ້ອມແປງທຸກຄັ້ງ ພ້ອມຮັບປະກັນວຽກ 30 ວັນ',
@@ -269,9 +266,11 @@ class _TechnicianPartnerRegistrationDialogState
       'ເງື່ອນໄຂອາໄຫຼ່: ${_sparePartsPolicyCtrl.text.trim()}',
     ].join(' • ');
 
-    final createdTech = await techProvider.registerTechnician(
+    final createdApp = await authProvider.submitTechnicianApplication(
       name: _nameCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
+      email: _emailCtrl.text.trim(),
+      password: _passwordCtrl.text.trim(),
       categoryId: category.id,
       categoryNameLao: category.nameLao,
       skills: _selectedSkills.isEmpty
@@ -284,14 +283,8 @@ class _TechnicianPartnerRegistrationDialogState
       province: _selectedProvince,
       bioLao: fullBio,
       experienceYears: int.tryParse(_expYearsCtrl.text.trim()) ?? 5,
+      avatarUrl: _avatarUrl,
     );
-
-    if (_avatarUrl != null && _avatarUrl!.isNotEmpty) {
-      await techProvider.updateTechnicianAvatar(
-        technicianId: createdTech.id,
-        avatarUrl: _avatarUrl,
-      );
-    }
 
     // Clear saved draft after successful submission
     try {
@@ -299,22 +292,9 @@ class _TechnicianPartnerRegistrationDialogState
       await prefs.remove(_draftPrefsKey);
     } catch (_) {}
 
-    if (widget.autoLoginAsTechnicianOnSubmit) {
-      final effectivePassword = _passwordCtrl.text.trim().isEmpty
-          ? 'Profix@2026'
-          : _passwordCtrl.text.trim();
-      await authProvider.register(
-        name: _nameCtrl.text.trim(),
-        email: _emailCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-        password: effectivePassword,
-        role: UserRole.technician,
-        address: '$_selectedDistrict, $_selectedProvince',
-      );
-    }
-
     if (!mounted) return;
     setState(() {
+      _submittedAppId = createdApp['id']?.toString();
       _isSubmitting = false;
       _isSubmittedSuccess = true;
     });
@@ -1575,7 +1555,7 @@ class _TechnicianPartnerRegistrationDialogState
           ),
           const SizedBox(height: 14),
           const Text(
-            'ສົ່ງໃບສະໝັກເປັນຊ່າງ ProFix Laos ສຳເລັດແລ້ວ!',
+            'ສົ່ງຄຳຂໍສະໝັກເປັນຊ່າງສຳເລັດແລ້ວ!',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 20,
@@ -1585,7 +1565,7 @@ class _TechnicianPartnerRegistrationDialogState
           ),
           const SizedBox(height: 6),
           Text(
-            'ຍິນດີຕ້ອນຮັບ "${_nameCtrl.text.trim()}" ເຂົ້າສູ່ລະບົບຊ່າງມືອາຊີບ!\nຂໍ້ມູນຂອງທ່ານຖືກເພີ່ມເຂົ້າໃນລາຍຊື່ຊ່າງ ແລະ ແຜນທີ່ GPS ພ້ອມຮັບງານທັນທີ.',
+            'ຂໍ້ມູນຂອງ "${_nameCtrl.text.trim()}" ຖືກສົ່ງໄປຫາຜູ້ດູແລລະບົບ (Admin) ແລ້ວ!\nກະລຸນາລໍຖ້າ Admin ກົດອະນຸມັດ ແລ້ວປ້ອນລະຫັດສຳລັບຊ່າງ 6 ຕົວເລກ ເພື່ອເຂົ້າສູ່ໜ້າຊ່າງ.',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 13.5,
@@ -1595,7 +1575,19 @@ class _TechnicianPartnerRegistrationDialogState
           ),
           const SizedBox(height: 22),
           ElevatedButton.icon(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              final appId = _submittedAppId;
+              final nav = Navigator.of(context);
+              nav.pop();
+              if (appId != null) {
+                nav.push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TechnicianApprovalCodeScreen(applicationId: appId),
+                  ),
+                );
+              }
+            },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0077C8),
               padding:
@@ -1604,9 +1596,9 @@ class _TechnicianPartnerRegistrationDialogState
                 borderRadius: BorderRadius.circular(24),
               ),
             ),
-            icon: const Icon(Icons.check_circle_outline_rounded),
+            icon: const Icon(Icons.key_rounded),
             label: const Text(
-              'ເລີ່ມຕົ້ນໃຊ້ງານລະບົບຊ່າງ',
+              'ໄປໜ້າລໍຖ້າອະນຸມັດ & ປ້ອນລະຫັດຊ່າງ',
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
           ),

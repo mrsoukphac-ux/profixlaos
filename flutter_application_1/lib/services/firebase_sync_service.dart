@@ -309,7 +309,7 @@ class FirebaseSyncService {
       fetchAllUserProfiles() async {
     try {
       final uri = Uri.parse('$baseUrl/user_profiles.json');
-      final resp = await http.get(uri).timeout(const Duration(seconds: 10));
+      final resp = await http.get(uri).timeout(const Duration(seconds: 20));
       if (resp.statusCode != 200) return null;
       if (resp.body == 'null' || resp.body.trim().isEmpty) return const {};
 
@@ -425,6 +425,101 @@ class FirebaseSyncService {
             uri,
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(categoryJson),
+          )
+          .timeout(const Duration(seconds: 10));
+      return resp.statusCode >= 200 && resp.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ===========================================================================
+  // 9. TECHNICIAN PARTNER APPLICATIONS SYNC (`/technician_applications`)
+  // ===========================================================================
+
+  static Future<Map<String, Map<String, dynamic>>?>
+      fetchTechnicianApplications() async {
+    try {
+      final uri = Uri.parse('$baseUrl/technician_applications.json');
+      final resp = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) return null;
+      if (resp.body == 'null' || resp.body.trim().isEmpty) return const {};
+
+      final decoded = jsonDecode(resp.body);
+      if (decoded is! Map<String, dynamic>) return const {};
+
+      final result = <String, Map<String, dynamic>>{};
+      decoded.forEach((key, value) {
+        if (value is Map<String, dynamic>) {
+          result[key] = value;
+        }
+      });
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> pushTechnicianApplication(
+    String appId,
+    Map<String, dynamic> appJson,
+  ) async {
+    try {
+      final key = _safeKey(appId);
+      if (key.isEmpty) return false;
+      final uri = Uri.parse('$baseUrl/technician_applications/$key.json');
+      final resp = await http
+          .put(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(appJson),
+          )
+          .timeout(const Duration(seconds: 10));
+      return resp.statusCode >= 200 && resp.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ===========================================================================
+  // 10. APPROVED TECHNICIANS SYNC (`/technicians`)
+  // ===========================================================================
+
+  static Future<List<Map<String, dynamic>>?> fetchApprovedTechniciansRaw() async {
+    try {
+      final uri = Uri.parse('$baseUrl/technicians.json');
+      final resp = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) return null;
+      if (resp.body == 'null' || resp.body.trim().isEmpty) return const [];
+
+      final decoded = jsonDecode(resp.body);
+      final list = <Map<String, dynamic>>[];
+      if (decoded is Map<String, dynamic>) {
+        decoded.forEach((_, value) {
+          if (value is Map<String, dynamic>) {
+            list.add(value);
+          }
+        });
+      }
+      return list;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> pushApprovedTechnician(
+    String techId,
+    Map<String, dynamic> techJson,
+  ) async {
+    try {
+      final key = _safeKey(techId);
+      if (key.isEmpty) return false;
+      final uri = Uri.parse('$baseUrl/technicians/$key.json');
+      final resp = await http
+          .put(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(techJson),
           )
           .timeout(const Duration(seconds: 10));
       return resp.statusCode >= 200 && resp.statusCode < 300;

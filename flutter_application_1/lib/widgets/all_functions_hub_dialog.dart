@@ -6,11 +6,9 @@ import '../models/service_category_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/technician_provider.dart';
-import '../screens/customer/technician_detail_screen.dart';
 import '../services/mock_data.dart';
 import 'live_gps_tracking_section.dart';
 import 'technician_partner_registration_dialog.dart';
-import 'user_avatar.dart';
 
 /// Shows the "ຟັງຊັ່ນລວມ & ຄົ້ນຫາຊ່າງ" (All Functions & Technician Search Hub) dialog
 /// matching the requested UI layout with search + province filter, 6 feature cards, and theme mode switcher.

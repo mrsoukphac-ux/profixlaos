@@ -26,13 +26,17 @@ class BookingController
             'scheduled_time_slot' => (string)$row['scheduled_time_slot'],
             'estimated_price_kip' => (int)$row['estimated_price_kip'],
             'status'              => (string)$row['status'],
+            'payment_method'      => (string)($row['payment_method'] ?? 'bank_qr'),
+            'payment_status'      => (string)($row['payment_status'] ?? 'unpaid'),
+            'payment_reference'   => $row['payment_reference'] ?? null,
+            'paid_at'             => $row['paid_at'] ?? null,
             'created_at'          => (string)$row['created_at'],
             'technician_note'     => $row['technician_note'] ?? null,
         ];
     }
 
     /**
-     * Normalize action/status values ('accept' -> 'accepted', 'reject' -> 'rejected', 'complete' -> 'completed')
+     * Normalize action/status values ('accept' -> 'accepted', 'on_the_way' -> 'on_the_way', etc.)
      */
     public static function normalizeStatus(string $rawStatus): ?string
     {
@@ -40,6 +44,8 @@ class BookingController
             'pending'     => 'pending',
             'accept'      => 'accepted',
             'accepted'    => 'accepted',
+            'on_the_way'  => 'on_the_way',
+            'ontheway'    => 'on_the_way',
             'reject'      => 'rejected',
             'rejected'    => 'rejected',
             'in_progress' => 'in_progress',
@@ -50,6 +56,24 @@ class BookingController
             'cancelled'   => 'cancelled',
         ];
         $key = strtolower(trim($rawStatus));
+        return $map[$key] ?? null;
+    }
+
+    /**
+     * Normalize payment method values ('wallet' / 'e_wallet' -> 'wallet')
+     */
+    public static function normalizePaymentMethod(string $rawMethod): ?string
+    {
+        $map = [
+            'cash'     => 'cash',
+            'bank_qr'  => 'bank_qr',
+            'qr'       => 'bank_qr',
+            'bank'     => 'bank_qr',
+            'wallet'   => 'wallet',
+            'e_wallet' => 'wallet',
+            'ewallet'  => 'wallet',
+        ];
+        $key = strtolower(trim($rawMethod));
         return $map[$key] ?? null;
     }
 
@@ -127,6 +151,7 @@ class BookingController
         $scheduledDate = substr($rawDate, 0, 10);
         $scheduledTimeSlot = trim((string)($body['scheduled_time_slot'] ?? '09:00 - 11:00'));
         $estimatedPriceKip = (int)($body['estimated_price_kip'] ?? 150000);
+        $paymentMethod = self::normalizePaymentMethod((string)($body['payment_method'] ?? 'bank_qr')) ?? 'bank_qr';
 
         if ($technicianId === '' || $problemDescription === '' || $serviceAddress === '') {
             ApiResponse::error('ກະລຸນາປ້ອນຂໍ້ມູນການຈອງໃຫ້ຄົບຖ້ວນ (ຊ່າງ, ລາຍລະອຽດບັນຫາ ແລະ ສະຖານທີ່)', 400);
@@ -172,12 +197,12 @@ class BookingController
                 id, customer_id, customer_name, customer_phone,
                 technician_id, technician_name, technician_phone,
                 category_name_lao, problem_description, service_address,
-                scheduled_date, scheduled_time_slot, estimated_price_kip, status
+                scheduled_date, scheduled_time_slot, estimated_price_kip, status, payment_method
             ) VALUES (
                 :id, :customer_id, :customer_name, :customer_phone,
                 :technician_id, :technician_name, :technician_phone,
                 :category_name_lao, :problem_description, :service_address,
-                :scheduled_date, :scheduled_time_slot, :estimated_price_kip, :status
+                :scheduled_date, :scheduled_time_slot, :estimated_price_kip, :status, :payment_method
             )
         ');
         $stmt->execute([
@@ -195,6 +220,7 @@ class BookingController
             ':scheduled_time_slot' => $scheduledTimeSlot,
             ':estimated_price_kip' => $estimatedPriceKip,
             ':status'              => 'pending',
+            ':payment_method'      => $paymentMethod,
         ]);
 
         $fetchStmt = $db->prepare('SELECT * FROM bookings WHERE id = :id LIMIT 1');
@@ -228,7 +254,7 @@ class BookingController
         $normalizedStatus = self::normalizeStatus($rawStatus);
         if ($normalizedStatus === null) {
             ApiResponse::error(
-                'ຄ່າສະຖານະບໍ່ຖືກຕ້ອງ (ຮອງຮັບ: pending, accepted, in_progress, completed, rejected, cancelled)',
+                'ຄ່າສະຖານະບໍ່ຖືກຕ້ອງ (ຮອງຮັບ: pending, accepted, on_the_way, in_progress, completed, rejected, cancelled)',
                 400
             );
         }
@@ -269,6 +295,91 @@ class BookingController
 
         ApiResponse::success(
             'ອັບເດດສະຖານະການຈອງສຳເລັດ',
+            $updated,
+            200,
+            ['booking' => $updated]
+        );
+    }
+
+    /**
+     * PUT / PATCH / POST /api/bookings/{id}/pay (or /api/bookings/pay.php)
+     */
+    public static function pay(?string $id = null): never
+    {
+        $db = Database::getConnection();
+        $body = ApiResponse::getJsonBody();
+
+        $bookingId = trim((string)($id ?? $body['booking_id'] ?? $body['id'] ?? ''));
+        if ($bookingId === '') {
+            ApiResponse::error('ກະລຸນາລະບຸລະຫັດການຈອງ (booking_id)', 400);
+        }
+
+        $rawMethod = trim((string)($body['payment_method'] ?? 'bank_qr'));
+        $paymentMethod = self::normalizePaymentMethod($rawMethod);
+        if ($paymentMethod === null) {
+            ApiResponse::error('ຊ່ອງທາງການຊຳລະເງິນບໍ່ຖືກຕ້ອງ (ຮອງຮັບ: cash, bank_qr, wallet)', 400);
+        }
+
+        $checkStmt = $db->prepare('SELECT * FROM bookings WHERE id = :id LIMIT 1');
+        $checkStmt->execute([':id' => $bookingId]);
+        $existing = $checkStmt->fetch();
+
+        if ($existing === false) {
+            ApiResponse::error('ບໍ່ພົບລາຍການຈອງລະຫັດ: ' . $bookingId, 404);
+        }
+
+        $referenceCode = trim((string)($body['payment_reference'] ?? ''));
+        if ($referenceCode === '') {
+            $referenceCode = 'PAY-' . date('YmdHis') . '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+        }
+
+        $db->beginTransaction();
+        try {
+            $updateStmt = $db->prepare("
+                UPDATE bookings
+                SET
+                    payment_method = :payment_method,
+                    payment_status = 'paid',
+                    payment_reference = :payment_reference,
+                    paid_at = NOW()
+                WHERE id = :id
+            ");
+            $updateStmt->execute([
+                ':payment_method'    => $paymentMethod,
+                ':payment_reference' => $referenceCode,
+                ':id'                => $bookingId,
+            ]);
+
+            $payStmt = $db->prepare("
+                INSERT INTO payments (reference_code, booking_id, customer_name, technician_name, amount_kip, payment_method, status)
+                VALUES (:reference_code, :booking_id, :customer_name, :technician_name, :amount_kip, :payment_method, 'confirmed')
+                ON DUPLICATE KEY UPDATE
+                    payment_method = VALUES(payment_method),
+                    status = 'confirmed',
+                    paid_at = CURRENT_TIMESTAMP
+            ");
+            $payStmt->execute([
+                ':reference_code'  => $referenceCode,
+                ':booking_id'      => $bookingId,
+                ':customer_name'   => (string)$existing['customer_name'],
+                ':technician_name' => (string)$existing['technician_name'],
+                ':amount_kip'      => (int)$existing['estimated_price_kip'],
+                ':payment_method'  => $paymentMethod,
+            ]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            ApiResponse::error('ເກີດຂໍ້ຜິດພາດໃນການບັນທຶກການຊຳລະເງິນ: ' . $e->getMessage(), 500);
+        }
+
+        $checkStmt->execute([':id' => $bookingId]);
+        $updated = self::formatBooking($checkStmt->fetch());
+
+        ApiResponse::success(
+            'ບັນທຶກການຊຳລະເງິນສຳເລັດ',
             $updated,
             200,
             ['booking' => $updated]

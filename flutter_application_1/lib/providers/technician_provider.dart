@@ -41,6 +41,7 @@ class TechnicianProvider extends ChangeNotifier {
       (_) {
         syncStarsFromFirebase();
         syncCategoriesFromFirebase();
+        syncTechniciansFromFirebase();
       },
     );
   }
@@ -304,6 +305,7 @@ class TechnicianProvider extends ChangeNotifier {
       _technicians = _applyPersistedAvatars(fetched);
       unawaited(syncStarsFromFirebase());
       unawaited(syncCategoriesFromFirebase());
+      unawaited(syncTechniciansFromFirebase());
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
@@ -530,6 +532,35 @@ class TechnicianProvider extends ChangeNotifier {
     }));
   }
 
+  /// Auto-sync approved technicians from Firebase (`/technicians`) across all devices
+  Future<void> syncTechniciansFromFirebase() async {
+    try {
+      final remote = await FirebaseSyncService.fetchApprovedTechniciansRaw();
+      if (remote == null || remote.isEmpty) return;
+
+      final byId = <String, TechnicianModel>{
+        for (final t in _technicians) t.id: t,
+      };
+      bool addedOrUpdated = false;
+      for (final raw in remote) {
+        final tech = TechnicianModel.fromJson(raw);
+        if (tech.id.isEmpty) continue;
+        if (!byId.containsKey(tech.id)) {
+          await _persistTechEdit(tech);
+          if (tech.avatarUrl != null && tech.avatarUrl!.isNotEmpty) {
+            await _persistTechAvatar(tech.id, tech.avatarUrl);
+          }
+          byId[tech.id] = tech;
+          addedOrUpdated = true;
+        }
+      }
+      if (addedOrUpdated) {
+        _technicians = _applyPersistedAvatars(byId.values.toList());
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   Future<TechnicianModel> registerTechnician({
     required String name,
     required String phone,
@@ -541,6 +572,7 @@ class TechnicianProvider extends ChangeNotifier {
     required String province,
     required String bioLao,
     required int experienceYears,
+    String? avatarUrl,
   }) async {
     final created = await _technicianService.registerNewTechnician(
       name: name,
@@ -554,7 +586,18 @@ class TechnicianProvider extends ChangeNotifier {
       bioLao: bioLao,
       experienceYears: experienceYears,
     );
+    final withAvatar = (avatarUrl != null && avatarUrl.isNotEmpty)
+        ? created.copyWith(avatarUrl: avatarUrl)
+        : created;
+    await _persistTechEdit(withAvatar);
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      await _persistTechAvatar(withAvatar.id, avatarUrl);
+    }
+    await FirebaseSyncService.pushApprovedTechnician(
+      withAvatar.id,
+      withAvatar.toJson(),
+    );
     await refreshTechnicians();
-    return created;
+    return withAvatar;
   }
 }

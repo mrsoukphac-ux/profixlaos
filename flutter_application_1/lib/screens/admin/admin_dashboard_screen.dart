@@ -67,6 +67,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 5),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<AuthProvider>().syncAllWithCloud();
+      }
+    });
   }
 
   @override
@@ -434,7 +439,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
             ),
             Tab(
-              icon: const Icon(Icons.people_alt_rounded, size: 18),
+              icon: Badge(
+                isLabelVisible:
+                    auth.pendingTechnicianApplications.isNotEmpty,
+                label: Text('${auth.pendingTechnicianApplications.length}'),
+                child: const Icon(Icons.people_alt_rounded, size: 18),
+              ),
               text: AppStrings.tr(
                 lang,
                 lo: 'ຊ່າງ & ຜູ້ໃຊ້',
@@ -454,7 +464,57 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ],
         ),
       ),
-      body: TabBarView(
+      body: Column(
+        children: [
+          if (auth.pendingTechnicianApplications.isNotEmpty)
+            Material(
+              color: const Color(0xFFFFFBEB),
+              child: InkWell(
+                onTap: () => _tabController.animateTo(4),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFFCD34D)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.notifications_active_rounded,
+                        color: Color(0xFFD97706),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ມີຄຳຂໍສະໝັກເປັນຊ່າງໃໝ່ ${auth.pendingTechnicianApplications.length} ລາຍການ ລໍຖ້າ Admin ອະນຸມັດ!',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'ກົດເບິ່ງ & ອະນຸມັດ >',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: TabBarView(
         controller: _tabController,
         children: [
           // =================================================================
@@ -939,6 +999,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           // TAB 6: PERMANENT CLOUD AUDIT LOGS & DATE/TIME HISTORICAL INSPECTION
           // =================================================================
           const AdminAuditHistoryTab(),
+        ],
+      ),
+          ),
         ],
       ),
     );

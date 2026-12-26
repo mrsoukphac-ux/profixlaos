@@ -74,7 +74,7 @@ class ApiClient {
       return _processResponse(response);
     } on SocketException {
       throw const ApiException(
-        'ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີໄດ້ ກະລຸນາוריກວດສອບອິນເຕີເນັດຂອງທ່ານ',
+        'ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີໄດ້ ກະລຸນາກວດສອບອິນເຕີເນັດຂອງທ່ານ',
       );
     } on TimeoutException {
       throw const ApiException(

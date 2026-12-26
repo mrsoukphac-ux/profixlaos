@@ -123,5 +123,17 @@ if (
 ) {
     BookingController::updateStatus($matches[1]);
 }
+if (
+    ($path === '/api/bookings/pay.php' || $path === '/api/bookings/pay')
+    && in_array($method, ['PUT', 'PATCH', 'POST'], true)
+) {
+    BookingController::pay();
+}
+if (
+    preg_match('#^/api/bookings/([^/]+)/pay$#', $path, $matches)
+    && in_array($method, ['PATCH', 'PUT', 'POST'], true)
+) {
+    BookingController::pay($matches[1]);
+}
 
 ApiResponse::error("ບໍ່ພົບ Endpoint ທີ່ຮ້ອງຂໍ ($method $path)", 404);

@@ -72,37 +72,72 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     return Scaffold(
       drawer: const ProFixSideDrawer(),
       appBar: AppBar(
-        titleSpacing: isPhoneWidth ? 4 : null,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        titleSpacing: isPhoneWidth ? 2 : 6,
+        title: Row(
           children: [
-            Text(
-              isPhoneWidth
-                  ? 'ProfixLaos'
-                  : AppStrings.tr(
-                      lang,
-                      lo: 'ProfixLaos - ຄົ້ນຫາຊ່າງ & ຈອງຊ່າງສ້ອມແປງບ້ານ',
-                      th: 'ProfixLaos - ค้นหาช่าง & จองช่างซ่อมบ้าน',
-                      en: 'ProfixLaos - Find & Book Home Repair Technicians',
-                    ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: isPhoneWidth ? 16 : 16.5,
-                fontWeight: FontWeight.w700,
+            Container(
+              width: isPhoneWidth ? 32 : 34,
+              height: isPhoneWidth ? 32 : 34,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0A3A8A), Color(0xFF1E88E5)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  width: 1.1,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x28000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.handyman_rounded,
+                color: Colors.white,
+                size: 18,
               ),
             ),
-            if (user != null)
-              Text(
-                '${AppStrings.tr(lang, lo: 'ສະບາຍດີ', th: 'สวัสดี', en: 'Hello')}, ${AppStrings.personName(lang, user.name)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w400,
-                  color: Colors.white70,
-                ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isPhoneWidth
+                        ? 'ProfixLaos'
+                        : AppStrings.tr(
+                            lang,
+                            lo: 'ProfixLaos - ຄົ້ນຫາຊ່າງ & ຈອງຊ່າງສ້ອມແປງບ້ານ',
+                            th: 'ProfixLaos - ค้นหาช่าง & จองช่างซ่อมบ้าน',
+                            en: 'ProfixLaos - Find & Book Home Repair Technicians',
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: isPhoneWidth ? 16 : 16.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (user != null)
+                    Text(
+                      '${AppStrings.tr(lang, lo: 'ສະບາຍດີ', th: 'สวัสดี', en: 'Hello')}, ${AppStrings.personName(lang, user.name)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w400,
+                        color: Colors.white70,
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
         actions: const [
